@@ -2130,9 +2130,24 @@ def _configured_model(catalog: List[Dict[str, Any]]) -> Optional[str]:
 
 
 def _sniff_image_mime(raw: bytes) -> Optional[str]:
-    from agent.image_routing import _sniff_mime_from_bytes
+    """Identify a raster image by magic bytes.
 
-    return _sniff_mime_from_bytes(raw)
+    The four formats this plugin accepts as sources and emits are sniffed locally so the
+    plugin does not depend on a private core helper that can move or disappear between
+    Hermes releases. Anything else reads as unknown; callers treat unknown as
+    unmeasurable, and the raster allowlist gates the formats actually accepted.
+    """
+    if not raw:
+        return None
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if raw[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return None
 
 
 def _image_is_complete(raw: bytes, sniffed: Optional[str]) -> bool:
