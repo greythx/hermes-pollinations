@@ -51,7 +51,7 @@ def _require():
 
 def _model(price, **extra):
     """A catalog-shaped image model entry carrying one published price."""
-    entry = {"name": "publisher/model", "category": "image",
+    entry = {"name": "publisher/model", "category": "image", "paid_only": False,
              "pricing": {"currency": "pollen", "completionImageTokens": price}}
     entry.update(extra)
     return entry
