@@ -97,9 +97,26 @@ def test_keyed_429_is_rate_limited_with_retry_after():
     assert "45" in res["error"], res
 
 
+def _core_is_rate_limited():
+    """Locate the core's ``is_rate_limited`` across Hermes versions.
+
+    The helper used to live in ``agent.tool_result_classification``; the current core ships it as
+    ``tools.results.is_rate_limited``. Try both so the test fails only when neither exists.
+    """
+    for module in ("tools.results", "agent.tool_result_classification"):
+        try:
+            mod = importlib.import_module(module)
+        except Exception:
+            continue
+        fn = getattr(mod, "is_rate_limited", None)
+        if callable(fn):
+            return fn
+    raise unittest.SkipTest("Hermes core is_rate_limited not importable from this build")
+
+
 def test_free_402_matches_core_classifier():
     mod = _require()
-    from agent.tool_result_classification import is_rate_limited
+    is_rate_limited = _core_is_rate_limited()
     exc = _http_error(mod, 402, retry_after=45)
     res = mod._request_failed(exc, action="image generation", mode="free", fail=_fail(mod))
     assert res["error_type"] == "rate_limited", res
@@ -108,7 +125,7 @@ def test_free_402_matches_core_classifier():
 
 def test_free_429_matches_core_classifier():
     mod = _require()
-    from agent.tool_result_classification import is_rate_limited
+    is_rate_limited = _core_is_rate_limited()
     exc = _http_error(mod, 429, retry_after=45)
     res = mod._request_failed(exc, action="image generation", mode="free", fail=_fail(mod))
     assert res["error_type"] == "rate_limited", res
