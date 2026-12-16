@@ -1,7 +1,8 @@
 # Pollinations
 
 Image generation and editing through [Pollinations](https://pollinations.ai), as a Hermes
-image-gen backend. It works with no account. A key unlocks the full catalog.
+image-gen backend. It works with no account. A key unlocks the rest of the catalog and
+editing; paid-only models also need the toggle.
 
 ## Three states
 
@@ -26,10 +27,13 @@ API does not serve is likewise ignored in favor of the live default.
 ## Setup
 
 ```
-hermes plugins install pollinations
+hermes plugins install greythx/hermes-pollinations
 hermes plugins enable pollinations
 hermes config set image_gen.provider pollinations
 ```
+
+The curated catalog entry points at the same repository; installing by owner/repo tracks the
+current release.
 
 To unlock the catalog, get a key at https://enter.pollinations.ai/keys and save it as
 `POLLINATIONS_API_KEY`. The free route does not need it.
@@ -39,14 +43,18 @@ To unlock the catalog, get a key at https://enter.pollinations.ai/keys and save 
 Models that support it get `image_url` and `reference_image_urls` in the tool schema. Hermes
 shows those only for the model you have selected, so every option in front of you works.
 Reference images can be a URL, a base64 data URI, or an absolute path on your machine.
+Editing requires a key: without one, image editing is not offered. Reference images are
+capped by the model (4 when the catalog publishes no cap), 25 MB each and 40 MB per edit,
+and must be PNG, JPEG, GIF or WebP; output is raster only.
 
 ## Behaviour worth knowing
 
 The model list is fetched live from Pollinations and cached for an hour; if Pollinations is
 unreachable, the last good list keeps serving rather than guessing. Models Pollinations adds or
 removes show up without a plugin update. Prices and rate limits come from the catalog; the
-free-model list is read live from the classic API (`image.pollinations.ai/models`). The edit
-prompt length limit and the seed range are read live from the published API spec.
+free-model list is read from the classic API (`image.pollinations.ai/models`) and the edit
+prompt limit and seed range from the published API spec, each cached (one hour for the classic
+list, one day for the spec) and refreshed when stale.
 
 Rows are ordered by estimated per-image cost: per-image and per-megapixel prices are
 normalized to a per-image figure, per-token models follow them (the catalog publishes no token
@@ -84,11 +92,16 @@ can express (1K/2K).
   the free-model list and the API spec limits are cached under `$HERMES_HOME/cache/`
   (`pollinations_catalog.json`, `pollinations_classic_models.json`, `pollinations_spec_limits.json`).
 - The free classic route's model list (`image.pollinations.ai/models`) and its `model` parameter
-  are live surfaces the classic docs do not fully document; the plugin reads them defensively
-  and degrades when they are unreachable.
+  are surfaces whose JSON shape the classic docs do not fully describe; the plugin reads them
+  defensively and degrades when they are unreachable.
 - Paid-only models spend real money from your Pollinations balance. They stay hidden and are
   refused at generation time until you turn the toggle on. A model id the catalog does not
   list cannot be classified and is sent as-is (with the shared-config exception above).
+  Keyless, an unknown id the classic route does not serve is ignored in favor of the live
+  default.
+- A catalog entry whose billing flag cannot be read is hidden and refused rather than treated
+  as free; the picker never guesses a billing class it cannot verify. Rows carry the catalog's
+  health, speed and rate-limit fields when they are published.
 - There is no telemetry or analytics. Outbound traffic is limited to the Pollinations API
   calls listed above, the public hosts named by edit-result URLs, and the reference-image
   hosts you supply — all public-only through the SSRF guard.
