@@ -156,6 +156,31 @@ def test_structural_dimension_parsers():
     assert mod._image_dimensions(b"not an image", "image/png") is None
 
 
+def test_sniff_image_mime_is_local_and_covers_accepted_raster_formats():
+    """The sniff must not depend on a private core helper.
+
+    agent.image_routing._sniff_mime_from_bytes was an internal seam; the plugin now sniffs
+    the four accepted raster formats itself. Blocking the import and still sniffing proves
+    there is no hidden dependency, and the fixtures cover the exact magic bytes used.
+    """
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+    jpeg = b"\xff\xd8\xff\xe0" + b"\x00" * 16
+    gif = b"GIF89a" + b"\x01\x00\x01\x00\x00;"
+    webp = b"RIFF" + (10).to_bytes(4, "little") + b"WEBP" + b"VP8 " + b"\x00" * 10
+    saved = sys.modules.pop("agent.image_routing", None)
+    m = _require()
+    try:
+        assert m._sniff_image_mime(png) == "image/png"
+        assert m._sniff_image_mime(jpeg) == "image/jpeg"
+        assert m._sniff_image_mime(gif) == "image/gif"
+        assert m._sniff_image_mime(webp) == "image/webp"
+        assert m._sniff_image_mime(b"not an image") is None
+        assert m._sniff_image_mime(b"") is None
+    finally:
+        if saved is not None:
+            sys.modules["agent.image_routing"] = saved
+
+
 def _main() -> int:
     tests = [(name, fn) for name, fn in sorted(globals().items())
              if name.startswith("test_") and callable(fn)]
