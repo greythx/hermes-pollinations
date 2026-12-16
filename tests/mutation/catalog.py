@@ -36,8 +36,8 @@ MUTATIONS: List[Dict[str, Any]] = [
         "name": "FUZZ_R3_paid_failopen",
         "description": "Non-scalar paid_only coerced to False: paid gate fails OPEN regardless of toggle.",
         "finding": "FUZZ-R3: unreadable paid_only must fail CLOSED across invocation/picker/capabilities.",
-        "old_string": "    raw = (entry or {}).get(\"paid_only\")\n    if isinstance(raw, (list, dict)):\n        return None\n    return _as_bool(raw)\n",
-        "new_string": "    raw = (entry or {}).get(\"paid_only\")\n    return _as_bool(raw)  # FUZZ_R3_paid_failopen: non-scalar fails OPEN\n",
+        "old_string": "    if not isinstance(entry, dict) or \"paid_only\" not in entry:\n        return None\n    raw = entry.get(\"paid_only\")\n    if isinstance(raw, (list, dict)):\n        return None\n    return _as_bool(raw)\n",
+        "new_string": "    if not isinstance(entry, dict) or \"paid_only\" not in entry:\n        return False\n    raw = entry.get(\"paid_only\")\n    return _as_bool(raw)  # FUZZ_R3_paid_failopen: missing/non-scalar fails OPEN\n",
     },
     {
         "name": "F2_caps_no_paid_gate",
