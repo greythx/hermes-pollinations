@@ -1608,6 +1608,21 @@ def _pricing_quantity(model: Dict[str, Any]) -> float:
     return quantity if quantity is not None and quantity > 0 else 1.0
 
 
+def _megapixel_quantity_readable(model: Dict[str, Any]) -> bool:
+    """True when a megapixel model's published quantity can be used to price it.
+
+    An unpublished quantity means per-one, which is the spec default. A *present but
+    unreadable* quantity (bool, list, object) is not that default: guessing 1.0 would price a
+    1e6-quantity rate at 1e6× too little, so the caller must treat the model as unclassifiable
+    and sort it last instead of ranking it as cheap.
+    """
+    units = _as_dict(_as_dict(model.get("pricing_units")).get("completionImageTokens"))
+    if "quantity" not in units:
+        return True
+    quantity = _as_number(units.get("quantity"))
+    return quantity is not None and quantity > 0
+
+
 def _image_adjustments(model: Dict[str, Any]) -> List[Dict[str, Any]]:
     """The catalog's per-image pricing adjustments (fees/premiums), shape-guarded.
 
@@ -1657,7 +1672,7 @@ def _price_class(model: Dict[str, Any]) -> int:
         return 0
     unit = _pricing_unit(model)
     if unit == "megapixel":
-        return 0
+        return 0 if _megapixel_quantity_readable(model) else 2
     if unit in ("", "image", "images", "generation") and _as_bool(model.get("flat_rate")):
         return 0
     return 1
@@ -1708,6 +1723,10 @@ def _price_value(model: Dict[str, Any]) -> float:
     unit = _pricing_unit(model)
     quantity = _pricing_quantity(model)
     if unit == "megapixel":
+        if not _megapixel_quantity_readable(model):
+            # Unclassifiable: the caller sorts it last via _price_class, so never emit a
+            # cheap-looking estimate here.
+            return 0.0
         return _variant_floor(model, amount) * quantity * _TYPICAL_MP + adjustments
     if unit in ("", "image", "images", "generation") and _as_bool(model.get("flat_rate")):
         return _variant_floor(model, amount) * quantity + adjustments
@@ -1776,7 +1795,10 @@ def _price_label(model: Dict[str, Any], free_classic: bool, has_key: bool,
     classic route even keyed (the enter API does not serve it). ``supported_endpoints`` decides
     edit support, ``flat_rate`` whether the published price is per image or per token.
     """
-    paid_only = _paid_flag(model) is not False
+    paid_flag = _paid_flag(model)
+    # None is an unreadable billing class, not a paid model: the picker withholds such rows,
+    # and the label must not claim a class it cannot verify.
+    paid_only = paid_flag is True
     amount = _as_number(_as_dict(model.get("pricing")).get("completionImageTokens"))
     # The spec guarantees "pollen", but the catalog publishes the currency — read it live.
     currency = _text(_as_dict(model.get("pricing")).get("currency"))[:16] or "pollen"
@@ -1872,7 +1894,10 @@ def _price_label(model: Dict[str, Any], free_classic: bool, has_key: bool,
         parts.append("no watermark")
     if has_key and _supports_edits(model):
         parts.append("edits")
-    parts.append("paid" if paid_only else "needs key")
+    if paid_flag is None:
+        parts.append("billing flag unreadable")
+    else:
+        parts.append("paid" if paid_only else "needs key")
     return " · ".join(part for part in parts if part)
 
 
