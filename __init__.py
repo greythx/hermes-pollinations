@@ -1308,10 +1308,13 @@ def _as_bool(value: Any) -> bool:
 def _paid_flag(entry: Optional[Dict[str, Any]]) -> Optional[bool]:
     """The entry's paid-only class: True/False, or None when the flag is unreadable.
 
-    A non-scalar ``paid_only`` (list/dict) cannot be classified; callers fail CLOSED on None
-    rather than letting _as_bool coerce it to False and spend with the toggle off.
+    A missing ``paid_only`` is unreadable too, not a free model: callers fail CLOSED on None
+    rather than letting an absent field spend with the toggle off. A non-scalar
+    ``paid_only`` (list/dict) cannot be classified either.
     """
-    raw = (entry or {}).get("paid_only")
+    if not isinstance(entry, dict) or "paid_only" not in entry:
+        return None
+    raw = entry.get("paid_only")
     if isinstance(raw, (list, dict)):
         return None
     return _as_bool(raw)

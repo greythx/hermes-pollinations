@@ -163,6 +163,31 @@ def test_unknown_id_passthrough_not_gated():
     assert "model=brand-new-model" in calls[0][1], calls
 
 
+def test_missing_paid_flag_fails_closed():
+    """An entry with no ``paid_only`` key cannot be classified: hide it and refuse to run it.
+
+    The field is the billing class. An absent value must not read as free and spend with the
+    toggle off, so the picker omits it and generate() returns model_unavailable before any
+    request.
+    """
+    mod = _require()
+    calls = _setup(mod, include_paid=False)
+    no_flag = {"name": "test/no-flag", "category": "image",
+               "pricing": {"currency": "pollen", "completionImageTokens": "0.002"}}
+    mod._catalog = lambda: [dict(PAID), dict(QUEST), no_flag]
+
+    ids = {row["id"] for row in mod.PollinationsImageGenProvider().list_models()}
+    assert "test/no-flag" not in ids, ids
+    assert "test/paid-model" not in ids, ids  # paid-only, toggle off
+    assert ids == {"test/quest-model"}, ids
+
+    res = mod.PollinationsImageGenProvider().generate("a cat", model="test/no-flag")
+    assert res["success"] is False, res
+    assert res["error_type"] == "model_unavailable", res
+    assert "unreadable" in res["error"].lower(), res
+    assert calls == [], calls
+
+
 def test_picker_still_hides_paid_when_off():
     mod = _require()
     _setup(mod, include_paid=False)
