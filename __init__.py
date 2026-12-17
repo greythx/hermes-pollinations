@@ -1841,13 +1841,19 @@ def _price_label(model: Dict[str, Any], free_classic: bool, has_key: bool,
             cost = _format_price(fees, currency)
         folded = True
     elif unit == "megapixel":
-        # rate x quantity is the published per-unit figure — show it (no area assumption).
-        # A zero-rate variant must not erase a paid base: show the base + a free-variant note.
-        floor = _variant_floor(model, amount)
-        shown = amount if floor == 0 else floor
-        cost = f"≈{_format_price(shown * _pricing_quantity(model), currency)} per megapixel"
-        if floor == 0:
-            cost += f" (variant {_format_price(fees, currency)})" if fees else " (free variant)"
+        if not _megapixel_quantity_readable(model):
+            # The per-megapixel rate is published but the quantity is not readable; showing
+            # a figure here would understate by up to 1e6x, so state usage-based pricing.
+            cost = "Usage-based fees"
+            folded = True
+        else:
+            # rate x quantity is the published per-unit figure — show it (no area assumption).
+            # A zero-rate variant must not erase a paid base: show the base + a free-variant note.
+            floor = _variant_floor(model, amount)
+            shown = amount if floor == 0 else floor
+            cost = f"≈{_format_price(shown * _pricing_quantity(model), currency)} per megapixel"
+            if floor == 0:
+                cost += f" (variant {_format_price(fees, currency)})" if fees else " (free variant)"
     elif unit and unit not in ("image", "images", "generation", "token", "tokens"):
         # e.g. "byte": a generic per-unit charge, display-bounded like every label field.
         cost = f"charged per {unit[:32]}"
@@ -2043,7 +2049,12 @@ def _derived_default(catalog: List[Dict[str, Any]], classic: set,
         return free_fallback
     if fallback:
         return fallback
-    classic_ids = list(classic)
+    live_classic = _classic_models()
+    classic_ids = [cid for cid in live_classic if cid in classic]
+    if not classic_ids and classic:
+        # The caller's set is authoritative if the live lookup disagrees; sort so the
+        # choice is deterministic rather than set-iteration order.
+        classic_ids = sorted(classic)
     if has_key:
         # A classic id the catalog classifies paid-only (or unreadable) is refused by
         # generate() keyed; keep only unclassified ids (classic route) and free ones.
@@ -2475,7 +2486,17 @@ def _text_to_image_route(
         )
 
     # The resolved entry already carries paid_only; re-scanning the catalog would be O(n) again.
-    paid_only = _as_bool(entry.get("paid_only")) if entry else False
+    # A catalog entry with an unreadable flag is refused here too: the caller's gate should
+    # have caught it, but the route must not fall back to "quest" on an unverifiable class.
+    paid_flag = _paid_flag(entry) if entry else None
+    if entry is not None and paid_flag is None:
+        return _Route(
+            url=None, headers=None, extra=extra,
+            error_type="model_unavailable",
+            error=("Cannot generate: the billing status for this model could not be read. "
+                   "Pick a model the catalog classifies, or unset the model."),
+        )
+    paid_only = bool(paid_flag)
     extra["mode"] = "paid" if paid_only else "quest"
     # Hermes' resolution creative control is honoured only on the authenticated route, and only
     # for a resolution this model actually publishes.

@@ -207,6 +207,20 @@ def test_unreadable_megapixel_quantity_is_not_priced_as_one():
     assert mod._price_value(entry) == 0.0, mod._price_value(entry)
 
 
+def test_unreadable_megapixel_quantity_has_no_cheap_label():
+    """The label must not print a tiny per-MP figure when the quantity is unreadable."""
+    mod = _require()
+    entry = {
+        "name": "publisher/mp-bad-qty-label", "category": "image", "paid_only": False,
+        "flat_rate": True,
+        "pricing": {"currency": "pollen", "completionImageTokens": "0.00000002"},
+        "pricing_units": {"completionImageTokens": {"unit": "megapixel", "quantity": True}},
+    }
+    label = mod._price_label(entry, False, True)
+    assert "per megapixel" not in label, label
+    assert "Usage-based fees" in label, label
+
+
 def test_unreadable_paid_flag_labels_unreadable_not_paid():
     """The label must not claim a billing class it cannot verify.
 

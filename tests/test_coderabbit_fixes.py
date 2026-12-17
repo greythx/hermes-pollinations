@@ -249,6 +249,16 @@ def test_keyed_classic_only_id_without_catalog_entry_remains_default():
     assert mod._derived_default([dict(unreadable)], {"free-only"}, True) is None
 
 
+def test_derived_default_uses_classic_order_not_set_order():
+    mod = _require()
+    paid = {"name": "test/paid-model", "category": "image", "paid_only": True,
+            "pricing": {"currency": "pollen", "completionImageTokens": "1"}}
+    # No eligible catalog default; with two classic ids, the live list order must decide,
+    # not the iteration order of the set passed to _derived_default.
+    _setup(mod, catalog=[paid], classic=["free-only", "second-classic"], include_paid=False)
+    assert mod._derived_default([dict(paid)], {"free-only", "second-classic"}, True) == "free-only"
+
+
 def test_normalized_canonical_beats_exact_alias():
     mod = _require()
     canonical = dict(QUEST, name="Picture")
