@@ -101,7 +101,8 @@ can express (1K/2K).
   default.
 - A catalog entry whose billing flag cannot be read is hidden and refused rather than treated
   as free; the picker never guesses a billing class it cannot verify. Rows carry the catalog's
-  health, speed and rate-limit fields when they are published.
+  health and rate-limit data when published, and show a speed derived from the published
+  per-user limit.
 - There is no telemetry or analytics. Outbound traffic is limited to the Pollinations API
   calls listed above, the public hosts named by edit-result URLs, and the reference-image
   hosts you supply — all public-only through the SSRF guard.

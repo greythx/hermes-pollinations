@@ -1308,16 +1308,18 @@ def _as_bool(value: Any) -> bool:
 def _paid_flag(entry: Optional[Dict[str, Any]]) -> Optional[bool]:
     """The entry's paid-only class: True/False, or None when the flag is unreadable.
 
-    A missing ``paid_only`` is unreadable too, not a free model: callers fail CLOSED on None
-    rather than letting an absent field spend with the toggle off. A non-scalar
-    ``paid_only`` (list/dict) cannot be classified either.
+    A missing ``paid_only``, a null/empty/unknown string, a number, or a non-scalar
+    (list/dict) is unreadable, not a free model: callers fail CLOSED on None rather than
+    letting an unverifiable billing class spend with the toggle off.
     """
     if not isinstance(entry, dict) or "paid_only" not in entry:
         return None
     raw = entry.get("paid_only")
-    if isinstance(raw, (list, dict)):
-        return None
-    return _as_bool(raw)
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str) and raw.strip().lower() in ("true", "false"):
+        return raw.strip().lower() == "true"
+    return None
 
 
 # Catalog text fields are display metadata. The strengths column shows 120 characters and no
