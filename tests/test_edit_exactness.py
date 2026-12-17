@@ -176,6 +176,8 @@ def test_sniff_image_mime_is_local_and_covers_accepted_raster_formats():
         assert m._sniff_image_mime(png) == "image/png"
         assert m._sniff_image_mime(jpeg) == "image/jpeg"
         assert m._sniff_image_mime(gif) == "image/gif"
+        gif87a = b"GIF87a" + b"\x01\x00\x01\x00\x00;"
+        assert m._sniff_image_mime(gif87a) == "image/gif"
         assert m._sniff_image_mime(webp) == "image/webp"
         assert m._sniff_image_mime(b"not an image") is None
         assert m._sniff_image_mime(b"") is None

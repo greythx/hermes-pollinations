@@ -351,6 +351,27 @@ MUTATIONS: List[Dict[str, Any]] = [
             "    return _as_bool(raw)"
         ),
     },
+    {
+        "name": "G1_sniff_gif87a_dropped",
+        "description": "GIF87a is no longer recognized as a GIF source.",
+        "finding": "G1: the sniff must accept both GIF headers (87a/89a).",
+        "old_string": 'if raw[:6] in (b"GIF87a", b"GIF89a"):',
+        "new_string": 'if raw[:6] == b"GIF89a":',
+    },
+    {
+        "name": "L17_megapixel_unreadable_label",
+        "description": "The megapixel label ignores an unreadable quantity and prints a cheap figure.",
+        "finding": "L17: an unreadable quantity must not produce a per-megapixel label.",
+        "old_string": """        if not _megapixel_quantity_readable(model):
+            # The per-megapixel rate is published but the quantity is not readable; showing
+            # a figure here would understate by up to 1e6x, so state usage-based pricing.
+            cost = "Usage-based fees"
+            folded = True
+        else:
+""",
+        "new_string": """        if True:
+""",
+    },
 ]
 
 
