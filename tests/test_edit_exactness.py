@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import os
 import shutil
 import struct
+import subprocess
 import sys
+import textwrap
 import unittest
 import zlib
 from pathlib import Path
@@ -176,6 +179,32 @@ def test_sniff_image_mime_is_local_and_covers_accepted_raster_formats():
         assert m._sniff_image_mime(webp) == "image/webp"
         assert m._sniff_image_mime(b"not an image") is None
         assert m._sniff_image_mime(b"") is None
+        # A subprocess with the private helper blocked at import time also proves the plugin
+        # has no module-load dependency: popping sys.modules cannot catch an import that
+        # already happened before the test ran.
+        plugin = str(ROOT / "__init__.py")
+        script = textwrap.dedent(
+            f"""
+            import importlib.util, sys
+            class Blocker:
+                def find_spec(self, fullname, path=None, target=None):
+                    if fullname == "agent.image_routing" or fullname.startswith("agent.image_routing."):
+                        raise ImportError("blocked private helper")
+                    return None
+            sys.meta_path.insert(0, Blocker())
+            spec = importlib.util.spec_from_file_location("poll_sniff_isolated", {plugin!r})
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            png = b"\\x89PNG\\r\\n\\x1a\\n" + b"\\x00" * 16
+            assert mod._sniff_image_mime(png) == "image/png"
+            print("OK")
+            """
+        )
+        env = dict(os.environ)
+        env["PYTHONPATH"] = os.pathsep.join(sys.path)
+        proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env)
+        assert proc.returncode == 0, proc.stderr
+        assert "OK" in proc.stdout, proc.stdout
     finally:
         if saved is not None:
             sys.modules["agent.image_routing"] = saved

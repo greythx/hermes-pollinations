@@ -106,12 +106,15 @@ def _core_is_rate_limited():
     for module in ("tools.results", "agent.tool_result_classification"):
         try:
             mod = importlib.import_module(module)
-        except Exception:
+        except (ImportError, ModuleNotFoundError):
             continue
         fn = getattr(mod, "is_rate_limited", None)
         if callable(fn):
             return fn
-    raise unittest.SkipTest("Hermes core is_rate_limited not importable from this build")
+    raise AssertionError(
+        "Hermes core exposes no is_rate_limited in tools.results or "
+        "agent.tool_result_classification; the plugin's rate-limit mapping is unverified"
+    )
 
 
 def test_free_402_matches_core_classifier():

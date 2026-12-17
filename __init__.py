@@ -2043,12 +2043,18 @@ def _derived_default(catalog: List[Dict[str, Any]], classic: set,
         return free_fallback
     if fallback:
         return fallback
-    classic_ids = _classic_models()
+    classic_ids = list(classic)
     if has_key:
         # A classic id the catalog classifies paid-only (or unreadable) is refused by
         # generate() keyed; keep only unclassified ids (classic route) and free ones.
-        classic_ids = [cid for cid in classic_ids
-                       if _paid_flag(_catalog_entry(catalog, cid)) is False]
+        # An id with no catalog entry is not gated by generate() and routes to the
+        # classic route, so it remains a valid automatic default.
+        kept = []
+        for cid in classic_ids:
+            entry = _catalog_entry(catalog, cid)
+            if entry is None or _paid_flag(entry) is False:
+                kept.append(cid)
+        classic_ids = kept
     return classic_ids[0] if classic_ids else None
 
 

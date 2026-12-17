@@ -90,11 +90,11 @@ These already had coverage in the v1.7.0 + PR #5 suite; retained as permanent re
 
 ## Final gate (v2.0.0)
 
-- **Suite:** **318 passed / 0 failed / 0 skipped across 28 stdlib test files** (derivation: 295 passed / 26 files at `0afc0d6`; 302 passed / 27 files at `c1d8a2a` after adding 4 harness unit tests, 2 gate-abort tests and 1 F7-2 redaction test; 313 passed / 28 files at `f1ca245` after adding 3 more harness tests and 8 Round-8 tests in `test_round8_fixes.py`; 317 at v2.0.0 after the fail-closed billing/quantity fixes; 318 after the F6 unreadable-flag regression test).
+- **Suite:** **319 passed / 0 failed / 0 skipped across 28 stdlib test files** (derivation: 295 passed / 26 files at `0afc0d6`; 302 passed / 27 files at `c1d8a2a` after adding 4 harness unit tests, 2 gate-abort tests and 1 F7-2 redaction test; 313 passed / 28 files at `f1ca245` after adding 3 more harness tests and 8 Round-8 tests in `test_round8_fixes.py`; 317 at v2.0.0 after the fail-closed billing/quantity fixes; 318 after the F6 unreadable-flag regression test; 319 after the CodeRabbit classic-default regression test).
 - **Catalog:** **46 entries** (43 baseline + 3 Round-6 mutants). `catalog.validate(harness.source_text())` runs at the start of `run.py main()` and passes: every `old_string` occurs exactly once and every mutant compiles. `FUZZ_R3_paid_failopen` now targets the picker leak (an unreadable flag offered with the toggle off) and kills 2 tests; the new `F6_unreadable_paid_flag_free` inverts the strict `_paid_flag` to the old coercion and kills the F6 regression test.
-- **`python tests/mutation/harness.py`:** `baseline: 318 passed, 0 failed, 0 skipped`; exit 0.
+- **`python tests/mutation/harness.py`:** `baseline: 319 passed, 0 failed, 0 skipped`; exit 0.
 - **`python tests/mutation/run.py`:** **46 killed / 0 survived / 0 aborted / 46 total**, exit 0.
-- **Full suite:** 318 passed / 0 failed / 0 skipped across 28 files; exit 0.
+- **Full suite:** 319 passed / 0 failed / 0 skipped across 28 files; exit 0.
 - **`hermes plugins validate . --json`:** `ok: true` (15 checks; one expected private-core-import warning).
 - **Runner semantics:** a nonzero exit WITH parsed statuses and no kill adds a `runner-error` ERROR kill (a real kill — tests ran). A run with NO parseable status is a harness ABORT, recorded in `aborted`/`aborts`, never in `failures`, and makes the gate exit nonzero.
 - **F7-2:** `; code=404` / `; key=note` prose is left intact; `; sig=SECRET` and `?sig%3DSECRET` are still redacted.

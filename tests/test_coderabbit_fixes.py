@@ -235,6 +235,20 @@ def test_keyed_svg_classic_not_derived_default():
     assert mod._derived_default([svg, QUEST], {"vector-x"}, False) == "vector-x"
 
 
+def test_keyed_classic_only_id_without_catalog_entry_remains_default():
+    mod = _require()
+    paid = {"name": "test/paid-model", "category": "image", "paid_only": True,
+            "pricing": {"currency": "pollen", "completionImageTokens": "1"}}
+    # No eligible catalog default (only a paid model), but the classic endpoint serves an id
+    # the catalog does not list: keyed, it must still be a valid automatic default.
+    _setup(mod, catalog=[paid], classic=["free-only"], include_paid=False)
+    assert mod._derived_default([dict(paid)], {"free-only"}, True) == "free-only"
+    # A catalog-listed classic id with an unreadable flag is still refused keyed.
+    unreadable = dict(paid, name="free-only", paid_only=None)
+    _setup(mod, catalog=[unreadable], classic=["free-only"], include_paid=False)
+    assert mod._derived_default([dict(unreadable)], {"free-only"}, True) is None
+
+
 def test_normalized_canonical_beats_exact_alias():
     mod = _require()
     canonical = dict(QUEST, name="Picture")
