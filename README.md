@@ -32,8 +32,9 @@ hermes plugins enable pollinations
 hermes config set image_gen.provider pollinations
 ```
 
-The curated catalog entry points at the same repository; installing by owner/repo tracks the
-current release.
+The curated catalog entry points at the same repository and pins a reviewed commit SHA;
+installing by owner/repo clones the default branch tip, so it can include commits newer than
+the current release.
 
 To unlock the catalog, get a key at https://enter.pollinations.ai/keys and save it as
 `POLLINATIONS_API_KEY`. The free route does not need it.
@@ -44,8 +45,9 @@ Models that support it get `image_url` and `reference_image_urls` in the tool sc
 shows those only for the model you have selected, so every option in front of you works.
 Reference images can be a URL, a base64 data URI, or an absolute path on your machine.
 Editing requires a key: without one, image editing is not offered. Reference images are
-capped by the model (4 when the catalog publishes no cap), 25 MB each and 40 MB per edit,
-and must be PNG, JPEG, GIF or WebP; output is raster only.
+capped by the model (4 when the catalog publishes no cap), 25 MB per reference image and
+40 MB for the encoded edit payload (base64 data URIs plus the prompt), and must be PNG, JPEG,
+GIF or WebP; output is raster only.
 
 ## Behaviour worth knowing
 
@@ -99,10 +101,11 @@ can express (1K/2K).
   list cannot be classified and is sent as-is (with the shared-config exception above).
   Keyless, an unknown id the classic route does not serve is ignored in favor of the live
   default.
-- A catalog entry whose billing flag cannot be read is hidden and refused rather than treated
-  as free; the picker never guesses a billing class it cannot verify. Rows carry the catalog's
-  health and rate-limit data when published, and show a speed derived from the published
-  per-user limit.
+- With a key, a catalog entry whose billing flag cannot be read is hidden and refused rather
+  than treated as free; the picker never guesses a billing class it cannot verify. Keyless, the
+  classic endpoint is the source of truth, so a classic-served id is still offered even when a
+  stale catalog entry for it has an unreadable flag. Rows carry the catalog's health and
+  rate-limit data when published, and show a speed derived from the published per-user limit.
 - There is no telemetry or analytics. Outbound traffic is limited to the Pollinations API
   calls listed above, the public hosts named by edit-result URLs, and the reference-image
   hosts you supply — all public-only through the SSRF guard.
