@@ -51,7 +51,7 @@ def _require():
 
 def _model(price, **extra):
     """A catalog-shaped image model entry carrying one published price."""
-    entry = {"name": "publisher/model", "category": "image",
+    entry = {"name": "publisher/model", "category": "image", "paid_only": False,
              "pricing": {"currency": "pollen", "completionImageTokens": price}}
     entry.update(extra)
     return entry
@@ -188,6 +188,52 @@ def _main() -> int:
             print(f"FAIL {name}: {exc}")
     print(f"\n{len(tests) - failed - skipped} passed, {failed} failed, {skipped} skipped")
     return 1 if failed else 0
+
+
+def test_unreadable_megapixel_quantity_is_not_priced_as_one():
+    """A present-but-unreadable quantity must not be read as 1.0.
+
+    A megapixel rate with a 1e6 quantity priced as per-one would understate the sort
+    estimate by 1e6× and rank the model as cheap. Unreadable quantity = unclassifiable,
+    so it sorts last (class 2) with no estimate.
+    """
+    mod = _require()
+    entry = {"name": "publisher/mp-bad-qty", "category": "image", "paid_only": False,
+             "flat_rate": True,
+             "pricing": {"currency": "pollen", "completionImageTokens": "0.00000002"},
+             "pricing_units": {"completionImageTokens": {"unit": "megapixel",
+                                                        "quantity": True}}}
+    assert mod._price_class(entry) == 2, mod._price_class(entry)
+    assert mod._price_value(entry) == 0.0, mod._price_value(entry)
+
+
+def test_unreadable_megapixel_quantity_has_no_cheap_label():
+    """The label must not print a tiny per-MP figure when the quantity is unreadable."""
+    mod = _require()
+    entry = {
+        "name": "publisher/mp-bad-qty-label", "category": "image", "paid_only": False,
+        "flat_rate": True,
+        "pricing": {"currency": "pollen", "completionImageTokens": "0.00000002"},
+        "pricing_units": {"completionImageTokens": {"unit": "megapixel", "quantity": True}},
+    }
+    label = mod._price_label(entry, False, True)
+    assert "per megapixel" not in label, label
+    assert "Usage-based fees" in label, label
+
+
+def test_unreadable_paid_flag_labels_unreadable_not_paid():
+    """The label must not claim a billing class it cannot verify.
+
+    The picker withholds rows with an unreadable paid_only; a direct _price_label caller
+    should see a non-committal suffix rather than "paid".
+    """
+    mod = _require()
+    entry = {"name": "publisher/unreadable-flag", "category": "image",
+             "paid_only": ["true"], "flat_rate": True,
+             "pricing": {"currency": "pollen", "completionImageTokens": "0.002"}}
+    label = mod._price_label(entry, False, True)
+    assert "billing flag unreadable" in label, label
+    assert "· paid" not in label, label
 
 
 if __name__ == "__main__":

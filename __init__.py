@@ -1308,13 +1308,18 @@ def _as_bool(value: Any) -> bool:
 def _paid_flag(entry: Optional[Dict[str, Any]]) -> Optional[bool]:
     """The entry's paid-only class: True/False, or None when the flag is unreadable.
 
-    A non-scalar ``paid_only`` (list/dict) cannot be classified; callers fail CLOSED on None
-    rather than letting _as_bool coerce it to False and spend with the toggle off.
+    A missing ``paid_only``, a null/empty/unknown string, a number, or a non-scalar
+    (list/dict) is unreadable, not a free model: callers fail CLOSED on None rather than
+    letting an unverifiable billing class spend with the toggle off.
     """
-    raw = (entry or {}).get("paid_only")
-    if isinstance(raw, (list, dict)):
+    if not isinstance(entry, dict) or "paid_only" not in entry:
         return None
-    return _as_bool(raw)
+    raw = entry.get("paid_only")
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str) and raw.strip().lower() in ("true", "false"):
+        return raw.strip().lower() == "true"
+    return None
 
 
 # Catalog text fields are display metadata. The strengths column shows 120 characters and no
@@ -1483,6 +1488,25 @@ def _catalog_entry(catalog: List[Dict[str, Any]], model: Optional[str]) -> Optio
     return next((m for m in catalog if _name_of(m) == model), None)
 
 
+def _catalog_entry_ci(catalog: List[Dict[str, Any]], model: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Like _catalog_entry, but case-insensitive.
+
+    Classic ids come from the endpoint and may differ in case from the catalog's spelling;
+    a keyed default must still apply the billing gate to a catalog-listed id, so the lookup
+    normalizes before giving up. An id with no catalog entry (classic-only) stays None.
+    """
+    if not model:
+        return None
+    entry = _catalog_entry(catalog, model)
+    if entry is not None:
+        return entry
+    target = _norm_id(model)
+    for candidate in catalog:
+        if _is_image_model(candidate) and _norm_id(_name_of(candidate)) == target:
+            return candidate
+    return None
+
+
 def _edit_path(entry: Optional[Dict[str, Any]]) -> Optional[str]:
     """The catalog's advertised edits path, matched by shape rather than by exact literal.
 
@@ -1605,6 +1629,21 @@ def _pricing_quantity(model: Dict[str, Any]) -> float:
     return quantity if quantity is not None and quantity > 0 else 1.0
 
 
+def _megapixel_quantity_readable(model: Dict[str, Any]) -> bool:
+    """True when a megapixel model's published quantity can be used to price it.
+
+    An unpublished quantity means per-one, which is the spec default. A *present but
+    unreadable* quantity (bool, list, object) is not that default: guessing 1.0 would price a
+    1e6-quantity rate at 1e6× too little, so the caller must treat the model as unclassifiable
+    and sort it last instead of ranking it as cheap.
+    """
+    units = _as_dict(_as_dict(model.get("pricing_units")).get("completionImageTokens"))
+    if "quantity" not in units:
+        return True
+    quantity = _as_number(units.get("quantity"))
+    return quantity is not None and quantity > 0
+
+
 def _image_adjustments(model: Dict[str, Any]) -> List[Dict[str, Any]]:
     """The catalog's per-image pricing adjustments (fees/premiums), shape-guarded.
 
@@ -1654,7 +1693,7 @@ def _price_class(model: Dict[str, Any]) -> int:
         return 0
     unit = _pricing_unit(model)
     if unit == "megapixel":
-        return 0
+        return 0 if _megapixel_quantity_readable(model) else 2
     if unit in ("", "image", "images", "generation") and _as_bool(model.get("flat_rate")):
         return 0
     return 1
@@ -1705,6 +1744,10 @@ def _price_value(model: Dict[str, Any]) -> float:
     unit = _pricing_unit(model)
     quantity = _pricing_quantity(model)
     if unit == "megapixel":
+        if not _megapixel_quantity_readable(model):
+            # Unclassifiable: the caller sorts it last via _price_class, so never emit a
+            # cheap-looking estimate here.
+            return 0.0
         return _variant_floor(model, amount) * quantity * _TYPICAL_MP + adjustments
     if unit in ("", "image", "images", "generation") and _as_bool(model.get("flat_rate")):
         return _variant_floor(model, amount) * quantity + adjustments
@@ -1773,7 +1816,10 @@ def _price_label(model: Dict[str, Any], free_classic: bool, has_key: bool,
     classic route even keyed (the enter API does not serve it). ``supported_endpoints`` decides
     edit support, ``flat_rate`` whether the published price is per image or per token.
     """
-    paid_only = _paid_flag(model) is not False
+    paid_flag = _paid_flag(model)
+    # None is an unreadable billing class, not a paid model: the picker withholds such rows,
+    # and the label must not claim a class it cannot verify.
+    paid_only = paid_flag is True
     amount = _as_number(_as_dict(model.get("pricing")).get("completionImageTokens"))
     # The spec guarantees "pollen", but the catalog publishes the currency — read it live.
     currency = _text(_as_dict(model.get("pricing")).get("currency"))[:16] or "pollen"
@@ -1814,13 +1860,19 @@ def _price_label(model: Dict[str, Any], free_classic: bool, has_key: bool,
             cost = _format_price(fees, currency)
         folded = True
     elif unit == "megapixel":
-        # rate x quantity is the published per-unit figure — show it (no area assumption).
-        # A zero-rate variant must not erase a paid base: show the base + a free-variant note.
-        floor = _variant_floor(model, amount)
-        shown = amount if floor == 0 else floor
-        cost = f"≈{_format_price(shown * _pricing_quantity(model), currency)} per megapixel"
-        if floor == 0:
-            cost += f" (variant {_format_price(fees, currency)})" if fees else " (free variant)"
+        if not _megapixel_quantity_readable(model):
+            # The per-megapixel rate is published but the quantity is not readable; showing
+            # a figure here would understate by up to 1e6x, so state usage-based pricing.
+            cost = "Usage-based fees"
+            folded = True
+        else:
+            # rate x quantity is the published per-unit figure — show it (no area assumption).
+            # A zero-rate variant must not erase a paid base: show the base + a free-variant note.
+            floor = _variant_floor(model, amount)
+            shown = amount if floor == 0 else floor
+            cost = f"≈{_format_price(shown * _pricing_quantity(model), currency)} per megapixel"
+            if floor == 0:
+                cost += f" (variant {_format_price(fees, currency)})" if fees else " (free variant)"
     elif unit and unit not in ("image", "images", "generation", "token", "tokens"):
         # e.g. "byte": a generic per-unit charge, display-bounded like every label field.
         cost = f"charged per {unit[:32]}"
@@ -1869,7 +1921,10 @@ def _price_label(model: Dict[str, Any], free_classic: bool, has_key: bool,
         parts.append("no watermark")
     if has_key and _supports_edits(model):
         parts.append("edits")
-    parts.append("paid" if paid_only else "needs key")
+    if paid_flag is None:
+        parts.append("billing flag unreadable")
+    else:
+        parts.append("paid" if paid_only else "needs key")
     return " · ".join(part for part in parts if part)
 
 
@@ -2013,12 +2068,23 @@ def _derived_default(catalog: List[Dict[str, Any]], classic: set,
         return free_fallback
     if fallback:
         return fallback
-    classic_ids = _classic_models()
+    live_classic = _classic_models()
+    classic_ids = [cid for cid in live_classic if cid in classic]
+    if not classic_ids and classic:
+        # The caller's set is authoritative if the live lookup disagrees; sort so the
+        # choice is deterministic rather than set-iteration order.
+        classic_ids = sorted(classic)
     if has_key:
         # A classic id the catalog classifies paid-only (or unreadable) is refused by
         # generate() keyed; keep only unclassified ids (classic route) and free ones.
-        classic_ids = [cid for cid in classic_ids
-                       if _paid_flag(_catalog_entry(catalog, cid)) is False]
+        # An id with no catalog entry is not gated by generate() and routes to the
+        # classic route, so it remains a valid automatic default.
+        kept = []
+        for cid in classic_ids:
+            entry = _catalog_entry_ci(catalog, cid)
+            if entry is None or _paid_flag(entry) is False:
+                kept.append(cid)
+        classic_ids = kept
     return classic_ids[0] if classic_ids else None
 
 
@@ -2130,9 +2196,24 @@ def _configured_model(catalog: List[Dict[str, Any]]) -> Optional[str]:
 
 
 def _sniff_image_mime(raw: bytes) -> Optional[str]:
-    from agent.image_routing import _sniff_mime_from_bytes
+    """Identify a raster image by magic bytes.
 
-    return _sniff_mime_from_bytes(raw)
+    The four formats this plugin accepts as sources and emits are sniffed locally so the
+    plugin does not depend on a private core helper that can move or disappear between
+    Hermes releases. Anything else reads as unknown; callers treat unknown as
+    unmeasurable, and the raster allowlist gates the formats actually accepted.
+    """
+    if not raw:
+        return None
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if raw[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return None
 
 
 def _image_is_complete(raw: bytes, sniffed: Optional[str]) -> bool:
@@ -2424,7 +2505,17 @@ def _text_to_image_route(
         )
 
     # The resolved entry already carries paid_only; re-scanning the catalog would be O(n) again.
-    paid_only = _as_bool(entry.get("paid_only")) if entry else False
+    # A catalog entry with an unreadable flag is refused here too: the caller's gate should
+    # have caught it, but the route must not fall back to "quest" on an unverifiable class.
+    paid_flag = _paid_flag(entry) if entry else None
+    if entry is not None and paid_flag is None:
+        return _Route(
+            url=None, headers=None, extra=extra,
+            error_type="model_unavailable",
+            error=("Cannot generate: the billing status for this model could not be read. "
+                   "Pick a model the catalog classifies, or unset the model."),
+        )
+    paid_only = bool(paid_flag)
     extra["mode"] = "paid" if paid_only else "quest"
     # Hermes' resolution creative control is honoured only on the authenticated route, and only
     # for a resolution this model actually publishes.
