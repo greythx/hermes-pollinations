@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import os
 import shutil
 import struct
+import subprocess
 import sys
+import textwrap
 import unittest
 import zlib
 from pathlib import Path
@@ -154,6 +157,59 @@ def test_structural_dimension_parsers():
             + (639).to_bytes(3, "little") + (479).to_bytes(3, "little"))
     assert mod._image_dimensions(vp8x, "image/webp") == (640, 480)
     assert mod._image_dimensions(b"not an image", "image/png") is None
+
+
+def test_sniff_image_mime_is_local_and_covers_accepted_raster_formats():
+    """The sniff must not depend on a private core helper.
+
+    agent.image_routing._sniff_mime_from_bytes was an internal seam; the plugin now sniffs
+    the four accepted raster formats itself. Blocking the import and still sniffing proves
+    there is no hidden dependency, and the fixtures cover the exact magic bytes used.
+    """
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+    jpeg = b"\xff\xd8\xff\xe0" + b"\x00" * 16
+    gif = b"GIF89a" + b"\x01\x00\x01\x00\x00;"
+    webp = b"RIFF" + (10).to_bytes(4, "little") + b"WEBP" + b"VP8 " + b"\x00" * 10
+    saved = sys.modules.pop("agent.image_routing", None)
+    m = _require()
+    try:
+        assert m._sniff_image_mime(png) == "image/png"
+        assert m._sniff_image_mime(jpeg) == "image/jpeg"
+        assert m._sniff_image_mime(gif) == "image/gif"
+        gif87a = b"GIF87a" + b"\x01\x00\x01\x00\x00;"
+        assert m._sniff_image_mime(gif87a) == "image/gif"
+        assert m._sniff_image_mime(webp) == "image/webp"
+        assert m._sniff_image_mime(b"not an image") is None
+        assert m._sniff_image_mime(b"") is None
+        # A subprocess with the private helper blocked at import time also proves the plugin
+        # has no module-load dependency: popping sys.modules cannot catch an import that
+        # already happened before the test ran.
+        plugin = str(ROOT / "__init__.py")
+        script = textwrap.dedent(
+            f"""
+            import importlib.util, sys
+            class Blocker:
+                def find_spec(self, fullname, path=None, target=None):
+                    if fullname == "agent.image_routing" or fullname.startswith("agent.image_routing."):
+                        raise ImportError("blocked private helper")
+                    return None
+            sys.meta_path.insert(0, Blocker())
+            spec = importlib.util.spec_from_file_location("poll_sniff_isolated", {plugin!r})
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            png = b"\\x89PNG\\r\\n\\x1a\\n" + b"\\x00" * 16
+            assert mod._sniff_image_mime(png) == "image/png"
+            print("OK")
+            """
+        )
+        env = dict(os.environ)
+        env["PYTHONPATH"] = os.pathsep.join(sys.path)
+        proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env)
+        assert proc.returncode == 0, proc.stderr
+        assert "OK" in proc.stdout, proc.stdout
+    finally:
+        if saved is not None:
+            sys.modules["agent.image_routing"] = saved
 
 
 def _main() -> int:

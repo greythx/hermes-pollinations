@@ -1,5 +1,5 @@
 name: pollinations
-version: 1.7.0
+version: 2.0.0
 description: "Pollinations image generation and editing. The picker is read live from the Pollinations catalog, so it follows changes without a plugin update. No key is needed for the free route; a Pollinations key unlocks the rest of the catalog and editing; paid-only models sit behind a toggle that ships off and gates both the picker and invocation."
 author: greythx
 kind: backend
@@ -12,7 +12,7 @@ tags:
 requires_hermes: ">=0.21.6"
 optional_env:
   - name: POLLINATIONS_API_KEY
-    description: "Optional — unlocks the full catalog picker, clean (unwatermarked) generation and image editing; the free classic model works without it"
+    description: "Optional — unlocks the catalog (paid rows still need the include_paid_models toggle), clean unwatermarked generation and image editing; the free classic model works without it"
     url: https://enter.pollinations.ai/keys
     secret: true
 config_schema:

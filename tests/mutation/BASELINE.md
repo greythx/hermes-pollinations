@@ -88,24 +88,27 @@ These already had coverage in the v1.7.0 + PR #5 suite; retained as permanent re
 
 - **V1 test-fixture placement** — a test-quality fix: a vacuous test was re-fixtured so the signed URL sits inside both the 64KiB read prefix and the 200-char preview with a positive `[url]` assert. It changes no plugin behavior, so no source transform can represent it. Its behavior is guarded by `M2_redaction_off` / `M2_*` and the preview tests.
 
-## Final gate (this commit)
+## Final gate (v2.0.0)
 
-- **Suite:** **313 passed / 0 failed / 0 skipped across 28 stdlib test files** (derivation: 295 passed / 26 files at `0afc0d6`; 302 passed / 27 files at `c1d8a2a` after adding 4 harness unit tests, 2 gate-abort tests and 1 F7-2 redaction test; 313 passed / 28 files at `f1ca245` after adding 3 more harness tests and 8 Round-8 tests in `test_round8_fixes.py`).
-- **Catalog:** **45 entries** (42 baseline + 3 Round-6 mutants). `catalog.validate(harness.source_text())` runs at the start of `run.py main()` and passes: every `old_string` occurs exactly once and every mutant compiles.
-- **`python tests/mutation/harness.py`:** `baseline: 313 passed, 0 failed, 0 skipped`; exit 0.
-- **`python tests/mutation/run.py`:** **45 killed / 0 survived / 0 aborted / 45 total** (961.8s), exit 0.
-- **Full suite:** 313 passed / 0 failed / 0 skipped across 28 files; exit 0.
+- **Suite:** **322 passed / 0 failed / 0 skipped across 28 stdlib test files** (derivation: 295 passed / 26 files at `0afc0d6`; 302 passed / 27 files at `c1d8a2a` after adding 4 harness unit tests, 2 gate-abort tests and 1 F7-2 redaction test; 313 passed / 28 files at `f1ca245` after adding 3 more harness tests and 8 Round-8 tests in `test_round8_fixes.py`; 317 at v2.0.0 after the fail-closed billing/quantity fixes; 318 after the F6 unreadable-flag regression test; 319 after the CodeRabbit classic-default regression test; 321 after the deterministic-order and unreadable-label regression tests; 322 after the mixed-case default-refusal test).
+- **Catalog:** **48 entries** (45 baseline + 3 Round-6 mutants). `catalog.validate(harness.source_text())` runs at the start of `run.py main()` and passes: every `old_string` occurs exactly once and every mutant compiles. `FUZZ_R3_paid_failopen` targets the picker leak (an unreadable flag offered with the toggle off) and kills 2 tests; `F6_unreadable_paid_flag_free` inverts the strict `_paid_flag` to the old coercion and kills the F6 regression test; `G1_sniff_gif87a_dropped` drops the GIF87a header and kills the sniff test; `L17_megapixel_unreadable_label` disables the unreadable-quantity label guard and kills the label test.
+- **`python tests/mutation/harness.py`:** `baseline: 322 passed, 0 failed, 0 skipped`; exit 0.
+- **`python tests/mutation/run.py`:** **48 killed / 0 survived / 0 aborted / 48 total**, exit 0.
+- **Full suite:** 322 passed / 0 failed / 0 skipped across 28 files; exit 0.
 - **`hermes plugins validate . --json`:** `ok: true` (15 checks; one expected private-core-import warning).
 - **Runner semantics:** a nonzero exit WITH parsed statuses and no kill adds a `runner-error` ERROR kill (a real kill — tests ran). A run with NO parseable status is a harness ABORT, recorded in `aborted`/`aborts`, never in `failures`, and makes the gate exit nonzero.
 - **F7-2:** `; code=404` / `; key=note` prose is left intact; `; sig=SECRET` and `?sig%3DSECRET` are still redacted.
 
-### Final gate results (45 entries)
+### Final gate results (48 entries)
 
 | Mutation | Status | Failing tests (first 2) |
 | --- | --- | --- |
 | `M1_alias_shadow` | KILLED | test_mutation_guards.py::test_M1_alias_shadow_guard [FAIL], test_mutation_red.py::test_M1_alias_shadow_red [FAIL] |
 | `F1_case_sensitive_catalog` | KILLED | test_coderabbit_fixes.py::test_classic_branch_canonical_beats_alias [FAIL], test_coderabbit_fixes.py::test_normalized_canonical_beats_exact_alias [FAIL] |
-| `FUZZ_R3_paid_failopen` | KILLED | test_coderabbit_fixes.py::test_unreadable_billing_hidden_with_toggle_on [FAIL], test_resolution_correctness.py::test_non_scalar_paid_only_fails_closed [FAIL] |
+| `FUZZ_R3_paid_failopen` | KILLED | test_coderabbit_fixes.py::test_unreadable_billing_hidden_with_toggle_on [FAIL], test_paid_gate.py::test_missing_paid_flag_fails_closed [FAIL] |
+| `F6_unreadable_paid_flag_free` | KILLED | test_paid_gate.py::test_unreadable_paid_flag_is_never_offered [FAIL] |
+| `G1_sniff_gif87a_dropped` | KILLED | test_edit_exactness.py::test_sniff_image_mime_is_local_and_covers_accepted_raster_formats [FAIL] |
+| `L17_megapixel_unreadable_label` | KILLED | test_catalog_pricing.py::test_unreadable_megapixel_quantity_has_no_cheap_label [FAIL] |
 | `F2_caps_no_paid_gate` | KILLED | test_coderabbit_fixes.py::test_unreadable_billing_hidden_with_toggle_on [FAIL], test_state_consistency.py::test_capabilities_respect_paid_gate [FAIL] |
 | `F10_post_3xx_accepted` | KILLED | test_redaction_transport.py::test_post_3xx_with_json_is_an_error_not_success [FAIL] |
 | `M2_redaction_off` | KILLED | test_edit_hardening.py::test_edit_inband_error_escaped_url_redacted [FAIL], test_edit_hardening.py::test_edit_inband_error_string_redacted [FAIL] |
@@ -155,5 +158,5 @@ These already had coverage in the v1.7.0 + PR #5 suite; retained as permanent re
 python tests/mutation/harness.py             # selftest: all tests green
 python tests/mutation/run.py --baseline      # report-only mode
 python tests/mutation/run.py --only M1_alias_shadow
-python tests/mutation/run.py                 # gate: exits 0 only when all 45 are killed, none aborted
+python tests/mutation/run.py                 # gate: exits 0 only when all 48 are killed, none aborted
 ```

@@ -263,7 +263,7 @@ def test_canonical_name_beats_alias_shadow():
 
 def test_currency_read_from_catalog():
     mod = _require()
-    m = {"name": "x", "category": "image", "flat_rate": True,
+    m = {"name": "x", "category": "image", "paid_only": False, "flat_rate": True,
          "pricing": {"currency": "credits", "completionImageTokens": "0.002"}}
     assert mod._price_label(m, False, True) == "0.002 credits · needs key"
     m["pricing"]["currency"] = "pollen"

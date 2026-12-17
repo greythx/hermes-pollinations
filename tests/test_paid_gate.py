@@ -58,6 +58,38 @@ QUEST = {"name": "test/quest-model", "category": "image", "paid_only": False,
          "flat_rate": True,
          "pricing": {"currency": "pollen", "completionImageTokens": "0.002"}}
 
+# Billing flags that are not an unambiguous boolean (or the strings "true"/"false")
+# must be unreadable, never coerced to free. The live catalog is boolean-only; this
+# covers malformed catalogs and future APIs that send null, "", or junk.
+UNREADABLE_FLAGS = {
+    "null": None,
+    "maybe": "maybe",
+    "empty": "",
+    "number": 1,
+}
+
+
+def _unreadable_catalog():
+    return [
+        {"name": "test/%s-flag" % name, "category": "image", "paid_only": value,
+         "pricing": {"currency": "pollen", "completionImageTokens": "1"}}
+        for name, value in UNREADABLE_FLAGS.items()
+    ] + [dict(QUEST)]
+
+
+def test_unreadable_paid_flag_is_never_offered():
+    mod = _require()
+    for include_paid in (False, True):
+        calls = _setup(mod, include_paid=include_paid)
+        mod._catalog = _unreadable_catalog
+        provider = mod.PollinationsImageGenProvider()
+        ids = {row["id"] for row in provider.list_models()}
+        assert ids == {"test/quest-model"}, (include_paid, ids)
+        for name in UNREADABLE_FLAGS:
+            res = provider.generate("x", model="test/%s-flag" % name)
+            assert res["success"] is False, (include_paid, name, res)
+            assert calls == [], (include_paid, name, calls)
+
 
 def _setup(mod, *, key: "str | None" = "sk_dummy", include_paid=False):
     mod._api_key = lambda: key
@@ -161,6 +193,31 @@ def test_unknown_id_passthrough_not_gated():
     mod.PollinationsImageGenProvider().generate("a cat", model="brand-new-model")
     assert len(calls) == 1 and calls[0][0] == "GET", calls
     assert "model=brand-new-model" in calls[0][1], calls
+
+
+def test_missing_paid_flag_fails_closed():
+    """An entry with no ``paid_only`` key cannot be classified: hide it and refuse to run it.
+
+    The field is the billing class. An absent value must not read as free and spend with the
+    toggle off, so the picker omits it and generate() returns model_unavailable before any
+    request.
+    """
+    mod = _require()
+    calls = _setup(mod, include_paid=False)
+    no_flag = {"name": "test/no-flag", "category": "image",
+               "pricing": {"currency": "pollen", "completionImageTokens": "0.002"}}
+    mod._catalog = lambda: [dict(PAID), dict(QUEST), no_flag]
+
+    ids = {row["id"] for row in mod.PollinationsImageGenProvider().list_models()}
+    assert "test/no-flag" not in ids, ids
+    assert "test/paid-model" not in ids, ids  # paid-only, toggle off
+    assert ids == {"test/quest-model"}, ids
+
+    res = mod.PollinationsImageGenProvider().generate("a cat", model="test/no-flag")
+    assert res["success"] is False, res
+    assert res["error_type"] == "model_unavailable", res
+    assert "unreadable" in res["error"].lower(), res
+    assert calls == [], calls
 
 
 def test_picker_still_hides_paid_when_off():

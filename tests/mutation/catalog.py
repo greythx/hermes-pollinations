@@ -1,9 +1,8 @@
-"""Mutation catalog for the v1.7.0 permanent mutation gate (PR #5).
+"""Mutation catalog for the permanent mutation gate (PR #5).
 
-Rebuilt against the SHIPPED v1.7.0 source (branch test-coverage-hardening,
-``__init__.py`` 146,742 bytes). Structure is ported from the v1 harness at
+Rebuilt against the current v2.0.0 source (branch v2.0.0). Structure is ported from the v1 harness at
 ``f8270ce``; every ANCHOR is new: ``old_string`` is sliced from the current
-source, occurs exactly once, and ``new_string`` inverts a real v1.7.0 fix so
+source, occurs exactly once, and ``new_string`` inverts a real shipped fix so
 the mutant behaves like the pre-fix bug. ``validate()`` re-checks uniqueness,
 compilation and non-no-op at call time. No model/API claims, no network.
 
@@ -34,10 +33,10 @@ MUTATIONS: List[Dict[str, Any]] = [
     },
     {
         "name": "FUZZ_R3_paid_failopen",
-        "description": "Non-scalar paid_only coerced to False: paid gate fails OPEN regardless of toggle.",
-        "finding": "FUZZ-R3: unreadable paid_only must fail CLOSED across invocation/picker/capabilities.",
-        "old_string": "    raw = (entry or {}).get(\"paid_only\")\n    if isinstance(raw, (list, dict)):\n        return None\n    return _as_bool(raw)\n",
-        "new_string": "    raw = (entry or {}).get(\"paid_only\")\n    return _as_bool(raw)  # FUZZ_R3_paid_failopen: non-scalar fails OPEN\n",
+        "description": "Unreadable billing offered in the picker despite the toggle off.",
+        "finding": "FUZZ-R3: unreadable paid_only must be hidden from the picker when the toggle is off.",
+        "old_string": "            elif _paid_flag(model) is None:\n                continue  # unreadable billing: generate() refuses it regardless of the toggle\n",
+        "new_string": "            elif _paid_flag(model) is None:\n                rows[name] = _specs(model, free_classic, has_key)\n                seen_lower.add(name.lower())\n",
     },
     {
         "name": "F2_caps_no_paid_gate",
@@ -333,7 +332,48 @@ MUTATIONS: List[Dict[str, Any]] = [
         "old_string": '    r"([#?&;][ \\t]*(?:sig|signature|token|',
         "new_string": '    r"([#?&][ \\t]*(?:sig|signature|token|',
     },
+    {
+        "name": "F6_unreadable_paid_flag_free",
+        "description": "Non-boolean paid_only is coerced to free instead of unreadable.",
+        "finding": "F6: null/empty/unknown paid_only must be unreadable, not free.",
+        "old_string": (
+            "    raw = entry.get(\"paid_only\")\n"
+            "    if isinstance(raw, bool):\n"
+            "        return raw\n"
+            "    if isinstance(raw, str) and raw.strip().lower() in (\"true\", \"false\"):\n"
+            "        return raw.strip().lower() == \"true\"\n"
+            "    return None"
+        ),
+        "new_string": (
+            "    raw = entry.get(\"paid_only\")\n"
+            "    if isinstance(raw, (list, dict)):\n"
+            "        return None\n"
+            "    return _as_bool(raw)"
+        ),
+    },
+    {
+        "name": "G1_sniff_gif87a_dropped",
+        "description": "GIF87a is no longer recognized as a GIF source.",
+        "finding": "G1: the sniff must accept both GIF headers (87a/89a).",
+        "old_string": 'if raw[:6] in (b"GIF87a", b"GIF89a"):',
+        "new_string": 'if raw[:6] == b"GIF89a":',
+    },
+    {
+        "name": "L17_megapixel_unreadable_label",
+        "description": "The megapixel label ignores an unreadable quantity and prints a cheap figure.",
+        "finding": "L17: an unreadable quantity must not produce a per-megapixel label.",
+        "old_string": """        if not _megapixel_quantity_readable(model):
+            # The per-megapixel rate is published but the quantity is not readable; showing
+            # a figure here would understate by up to 1e6x, so state usage-based pricing.
+            cost = "Usage-based fees"
+            folded = True
+        else:
+""",
+        "new_string": """        if True:
+""",
+    },
 ]
+
 
 NON_MUTABLE = [
     "V1 test-fixture placement - test-only fix (vacuous test re-fixtured); no source behavior to invert.",
