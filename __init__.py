@@ -1488,6 +1488,25 @@ def _catalog_entry(catalog: List[Dict[str, Any]], model: Optional[str]) -> Optio
     return next((m for m in catalog if _name_of(m) == model), None)
 
 
+def _catalog_entry_ci(catalog: List[Dict[str, Any]], model: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Like _catalog_entry, but case-insensitive.
+
+    Classic ids come from the endpoint and may differ in case from the catalog's spelling;
+    a keyed default must still apply the billing gate to a catalog-listed id, so the lookup
+    normalizes before giving up. An id with no catalog entry (classic-only) stays None.
+    """
+    if not model:
+        return None
+    entry = _catalog_entry(catalog, model)
+    if entry is not None:
+        return entry
+    target = _norm_id(model)
+    for candidate in catalog:
+        if _is_image_model(candidate) and _norm_id(_name_of(candidate)) == target:
+            return candidate
+    return None
+
+
 def _edit_path(entry: Optional[Dict[str, Any]]) -> Optional[str]:
     """The catalog's advertised edits path, matched by shape rather than by exact literal.
 
@@ -2062,7 +2081,7 @@ def _derived_default(catalog: List[Dict[str, Any]], classic: set,
         # classic route, so it remains a valid automatic default.
         kept = []
         for cid in classic_ids:
-            entry = _catalog_entry(catalog, cid)
+            entry = _catalog_entry_ci(catalog, cid)
             if entry is None or _paid_flag(entry) is False:
                 kept.append(cid)
         classic_ids = kept
