@@ -58,6 +58,38 @@ QUEST = {"name": "test/quest-model", "category": "image", "paid_only": False,
          "flat_rate": True,
          "pricing": {"currency": "pollen", "completionImageTokens": "0.002"}}
 
+# Billing flags that are not an unambiguous boolean (or the strings "true"/"false")
+# must be unreadable, never coerced to free. The live catalog is boolean-only; this
+# covers malformed catalogs and future APIs that send null, "", or junk.
+UNREADABLE_FLAGS = {
+    "null": None,
+    "maybe": "maybe",
+    "empty": "",
+    "number": 1,
+}
+
+
+def _unreadable_catalog():
+    return [
+        {"name": "test/%s-flag" % name, "category": "image", "paid_only": value,
+         "pricing": {"currency": "pollen", "completionImageTokens": "1"}}
+        for name, value in UNREADABLE_FLAGS.items()
+    ] + [dict(QUEST)]
+
+
+def test_unreadable_paid_flag_is_never_offered():
+    mod = _require()
+    for include_paid in (False, True):
+        calls = _setup(mod, include_paid=include_paid)
+        mod._catalog = _unreadable_catalog
+        provider = mod.PollinationsImageGenProvider()
+        ids = {row["id"] for row in provider.list_models()}
+        assert ids == {"test/quest-model"}, (include_paid, ids)
+        for name in UNREADABLE_FLAGS:
+            res = provider.generate("x", model="test/%s-flag" % name)
+            assert res["success"] is False, (include_paid, name, res)
+            assert calls == [], (include_paid, name, calls)
+
 
 def _setup(mod, *, key: "str | None" = "sk_dummy", include_paid=False):
     mod._api_key = lambda: key
