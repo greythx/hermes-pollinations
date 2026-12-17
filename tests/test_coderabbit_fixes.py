@@ -259,6 +259,17 @@ def test_derived_default_uses_classic_order_not_set_order():
     assert mod._derived_default([dict(paid)], {"free-only", "second-classic"}, True) == "free-only"
 
 
+def test_keyed_default_refuses_mixed_case_unreadable_catalog_entry():
+    mod = _require()
+    # The classic endpoint and the catalog publish the same id in different cases; the
+    # catalog entry has an unreadable billing flag, so the keyed default must refuse it
+    # rather than lower-case past the exact entry and fall back to Classic.
+    unreadable = {"name": "Free-Only", "category": "image", "paid_only": None,
+                  "pricing": {"currency": "pollen", "completionImageTokens": "1"}}
+    _setup(mod, catalog=[unreadable], classic=["free-only"], include_paid=False)
+    assert mod._derived_default([dict(unreadable)], {"free-only"}, True) is None
+
+
 def test_normalized_canonical_beats_exact_alias():
     mod = _require()
     canonical = dict(QUEST, name="Picture")
