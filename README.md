@@ -45,7 +45,7 @@ Models that support it get `image_url` and `reference_image_urls` in the tool sc
 shows those only for the model you have selected, so every option in front of you works.
 Reference images can be a URL, a base64 data URI, or an absolute path on your machine.
 Editing requires a key: without one, image editing is not offered. Reference images are
-capped by the model (4 when the catalog publishes no cap), 25 MB per reference image and
+capped by the model (default 4, hard ceiling 16; a published 0 disables editing for that model), 25 MB per reference image and
 40 MB for the encoded edit payload (base64 data URIs plus the prompt), and must be PNG, JPEG,
 GIF or WebP; output is raster only.
 
